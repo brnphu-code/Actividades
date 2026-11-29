@@ -1,0 +1,474 @@
+---
+title: "Análisis estadístico de la base de datos de tiroides"
+subtitle: "Semana 7: Pruebas de bondad de ajuste | Semana 9: Regresión lineal simple, prueba t y ANOVA"
+format:
+html:
+editor: 
+---
+
+# Descripción de la base de datos
+
+En este documento se integran las actividades de las semanas 7 y 9 utilizando exclusivamente la base de datos `tiroides_limpia.csv`. La base contiene 364 observaciones y 17 variables. La variable cuantitativa es `Edad`; las otras 16 variables son categóricas.
+
+Los análisis se realizan con los registros disponibles. No se agregan observaciones ni se reemplazan los valores de la base. Las funciones indican el número de casos válidos utilizados en cada análisis.
+
+## DESCARGAR BASE DE DATOS LIMPIA
+
+[tiroides_limpia.csv](./tiroides_limpia.csv)
+
+## 1.Carga de paquetes y datos
+
+```{r}
+# Instalar una sola vez si todavía no se tienen los paquetes:
+# install.packages(c("tidyverse", "rio", "car", "gtsummary", "broom"))
+
+library(tidyverse)
+library(rio)
+library(car)
+library(gtsummary)
+library(broom)
+
+# Buscar el archivo en la carpeta de trabajo o en una subcarpeta llamada files.
+if (file.exists("tiroides_limpia.csv")) {
+  tiroides <- import("tiroides_limpia.csv")
+} else if (file.exists(file.path("files", "tiroides_limpia.csv"))) {
+  tiroides <- import(file.path("files", "tiroides_limpia.csv"))
+} else {
+  stop("No se encontró tiroides_limpia.csv. Coloca el CSV en la misma carpeta del QMD o dentro de una carpeta llamada files.")
+}
+
+# Comprobación de la estructura
+dim(tiroides)
+names(tiroides)
+glimpse(tiroides)
+```
+
+La base debe mostrar 364 filas y 17 columnas. Se comprueba la estructura antes de continuar para evitar realizar análisis sobre un archivo distinto.
+
+```{r}
+# Revisar datos faltantes y número de registros
+colSums(is.na(tiroides))
+nrow(tiroides)
+ncol(tiroides)
+```
+
+# Semana 7. Pruebas de bondad de ajuste
+
+## Glosario introductorio
+
+**1. Modelo estadístico.** Representación matemática que permite describir el comportamiento de los datos y estudiar relaciones entre variables.
+
+**2. Variable continua.** Variable numérica que puede tomar diferentes valores dentro de un intervalo. En esta base, la edad está registrada numéricamente.
+
+**3. Distribución de probabilidad.** Describe cómo se distribuyen los valores de una variable. Entre las distribuciones más conocidas se encuentra la distribución normal.
+
+**4. Hipótesis nula (H₀).** Afirmación inicial que se evalúa mediante una prueba estadística.
+
+**5. Valor p.** Probabilidad de obtener un resultado igual o más extremo que el observado, suponiendo que la hipótesis nula es verdadera. Se suele comparar con un nivel de significancia de 0.05.
+
+## ¿Qué son las pruebas de bondad de ajuste?
+
+Las pruebas de bondad de ajuste permiten evaluar si los datos observados son compatibles con una distribución teórica o con unas proporciones esperadas. En esta práctica se estudia la normalidad de una variable numérica y la distribución de una variable categórica.
+
+## 1. Para datos continuos: prueba de Shapiro-Wilk
+
+### 1.1 Descripción de la variable edad
+
+```{r}
+tiroides_limpia |>
+  summarise(
+    n = sum(!is.na(edad)),
+    media = mean(edad, na.rm = TRUE),
+    desviacion_estandar = sd(edad, na.rm = TRUE),
+    mediana = median(edad, na.rm = TRUE),
+    minimo = min(edad, na.rm = TRUE),
+    maximo = max(edad, na.rm = TRUE)
+  )
+```
+
+```{r}
+ggplot(tiroides_limpia, aes(x = edad)) +
+  geom_histogram(color = "white", bins = 25) +
+  geom_vline(
+    xintercept = mean(tiroides_limpia$edad, na.rm = TRUE),
+    linewidth = 1
+  ) +
+  labs(
+    title = "Distribución de la edad",
+    x = "edad (años)",
+    y = "frecuencia"
+  ) +
+  theme_minimal()
+```
+
+### 1.2 Aplicación de Shapiro-Wilk
+
+**Hipótesis:**
+
+- **H₀:** La variable edad sigue una distribución normal.
+- **H₁:** La variable edad no sigue una distribución normal.
+
+```{r}
+prueba_shapiro_edad <- shapiro.test(na.omit(tiroides_limpia$edad))
+prueba_shapiro_edad
+```
+
+## 2. Para datos categóricos: prueba Chi-cuadrado de bondad de ajuste
+
+Para este análisis se utiliza la variable `riesgo`, que contiene las categorías Bajo, Intermedio y Alto.
+
+Como la base no proporciona una proporción externa de referencia, se evaluará explícitamente si las tres categorías presentan la misma proporción esperada (1/3 para cada categoría).
+
+### 2.1 Frecuencias observadas
+
+```{r}
+frecuencias_riesgo <- table(tiroides_limpia$riesgo)
+frecuencias_riesgo
+```
+
+```{r}
+as.data.frame(frecuencias_riesgo) |>
+  ggplot(aes(x = Var1, y = Freq)) +
+  geom_col() +
+  labs(
+    title = "Frecuencia de las categorías de riesgo",
+    x = "Categoría de riesgo",
+    y = "Frecuencia"
+  ) +
+  theme_minimal()
+```
+
+### 2.2 Aplicación de Chi-cuadrado
+
+**Hipótesis:**
+
+- **H₀:** Las categorías de riesgo tienen proporciones iguales.
+- **H₁:** Al menos una categoría presenta una proporción diferente.
+
+```{r}
+prueba_chi_riesgo <- chisq.test(
+  x = frecuencias_riesgo,
+  p = rep(1/length(frecuencias_riesgo), length(frecuencias_riesgo))
+)
+prueba_chi_riesgo
+```
+
+# Semana 9. Regresión lineal simple, prueba t de Student y ANOVA
+
+## Introducción
+
+La regresión lineal, la prueba t de Student y el análisis de varianza (ANOVA) son métodos estadísticos que permiten estudiar asociaciones o comparar promedios. La selección de cada método depende del tipo de variables disponibles.
+
+En esta base, `Edad` es la única variable cuantitativa. Por ello, se utilizará como variable de respuesta en los análisis y se estudiará según las categorías de `Recurrencia` y `Riesgo`. No se utilizarán variables numéricas inventadas ni se convertirán categorías clínicas en números para forzar un modelo.
+
+## 1. Regresión lineal simple
+
+### 1.1 Planteamiento del problema
+
+Se evaluará la diferencia promedio de edad entre los pacientes que presentan recurrencia y aquellos que no presentan recurrencia.
+
+- **Variable dependiente (Y):** Edad (años).
+- **Variable independiente (X):** Recurrencia (Sí/No).
+
+Como `recurrencia` es una variable categórica dicotómica, el modelo lineal puede estimarse usando una variable indicadora. En este caso, el coeficiente representa la diferencia promedio de edad entre el grupo codificado como Sí y el grupo de referencia No.
+
+### 1.2 Resumen y visualización
+
+```{r}
+tiroides_limpia <- tiroides_limpia |>
+  mutate(
+    recurrencia = factor(recurrencia, levels = c("No", "Sí"))
+  )
+
+tiroides_limpia |>
+  group_by(recurrencia) |>
+  summarise(
+    n = sum(!is.na(edad)),
+    media_edad = mean(edad, na.rm = TRUE),
+    desviacion_estandar = sd(edad, na.rm = TRUE),
+    mediana_edad = median(edad, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+```{r}
+ggplot(tiroides_limpia, aes(x = recurrencia, y = edad)) +
+  geom_boxplot() +
+  labs(
+    title = "edad según recurrencia",
+    x = "recurrencia",
+    y = "edad (años)"
+  ) +
+  theme_minimal()
+```
+
+### 1.3 Ajuste del modelo de regresión lineal
+
+La expresión general del modelo es:
+
+$$
+Y = \beta_0 + \beta_1 X + \epsilon
+$$
+
+En este análisis, el modelo estima la edad en función de la recurrencia. El intercepto representa la edad promedio estimada en el grupo No, y la pendiente representa cuánto difiere el promedio del grupo Sí respecto al grupo No.
+
+```{r}
+modelo_lineal <- lm(edad ~ recurrencia, data = tiroides_limpia)
+summary(modelo_lineal)
+```
+
+### 1.4 Coeficientes e interpretación
+
+```{r}
+summary(modelo_lineal)$coefficients
+```
+
+```{r}
+b0 <- coef(modelo_lineal)[1]
+b1 <- coef(modelo_lineal)[2]
+r2 <- summary(modelo_lineal)$r.squared
+p_reg <- summary(modelo_lineal)$coefficients[2, 4]
+
+cat("Ecuación estimada: edad =", round(b0, 3), "+",
+    round(b1, 3), "× recurrencia (Sí).\n")
+cat("R cuadrado =", round(r2, 4), "\n")
+cat("Valor p del coeficiente de recurrencia =", signif(p_reg, 4), "\n")
+```
+
+**Hipótesis para el coeficiente de recurrencia:**
+
+- **H₀:** La diferencia promedio de edad entre los grupos es cero (β₁ = 0).
+- **H₁:** La diferencia promedio de edad entre los grupos no es cero (β₁ ≠ 0).
+
+```{r}
+if (p_reg < 0.05) {
+  cat("Interpretación: existe evidencia estadística de una diferencia en la edad promedio entre los grupos de recurrencia.")
+} else {
+  cat("Interpretación: no existe evidencia estadística suficiente de una diferencia en la edad promedio entre los grupos de recurrencia.")
+}
+```
+
+El R² indica la proporción de variabilidad de la edad que es explicada por el modelo. Debido a que el predictor es dicotómico, este modelo representa una comparación de medias y no una relación entre dos variables continuas.
+
+### 1.5 Evaluación gráfica de residuos
+
+```{r}
+par(mfrow = c(2, 2))
+plot(modelo_lineal)
+par(mfrow = c(1, 1))
+```
+
+```{r}
+shapiro.test(residuals(modelo_lineal))
+```
+
+La revisión de los residuos ayuda a evaluar la normalidad aproximada y la homogeneidad de la dispersión. Si los supuestos no se cumplen, la interpretación de los valores p del modelo debe realizarse con cautela.
+
+### 1.6 Tabla de resultados
+
+```{r}
+tbl_regression(
+  modelo_lineal,
+  intercept = TRUE,
+  label = list(recurrencia ~ "recurrencia (Sí frente a No)") 
+)
+```
+
+## 2. Prueba t para muestras independientes
+
+### 2.1 ¿Cuándo se utiliza?
+
+La prueba t para muestras independientes compara el promedio de una variable cuantitativa entre dos grupos independientes. En este caso se comparará la edad entre pacientes con y sin recurrencia.
+
+**Hipótesis:**
+
+- **H₀:** La edad promedio es igual en ambos grupos.
+- **H₁:** La edad promedio es diferente entre ambos grupos.
+
+### 2.2 Resumen y visualización
+
+```{r}
+resumen_t <- tiroides_limpia |>
+  group_by(recurrencia) |>
+  summarise(
+    n = sum(!is.na(edad)),
+    media = mean(edad, na.rm = TRUE),
+    desviacion_estandar = sd(edad, na.rm = TRUE),
+    mediana = median(edad, na.rm = TRUE),
+    minimo = min(edad, na.rm = TRUE),
+    maximo = max(edad, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+resumen_t
+```
+
+```{r}
+ggplot(tiroides_limpia, aes(x = recurrencia, y = edad)) +
+  geom_boxplot() +
+  labs(
+    title = "Comparación de edad según recurrencia",
+    x = "recurrencia",
+    y = "edad (años)"
+  ) +
+  theme_minimal()
+```
+
+### 2.3 Evaluación de supuestos
+
+Se evalúa la normalidad de la edad dentro de cada grupo. Debido al tamaño de la muestra, la prueba de Shapiro-Wilk puede detectar desviaciones pequeñas de la normalidad; por eso también se revisan los gráficos.
+
+```{r}
+tiroides_limpia |>
+  group_by(recurrencia) |>
+  summarise(
+    n = sum(!is.na(edad)),
+    p_shapiro = if (sum(!is.na(edad)) >= 3 &&
+                    sum(!is.na(edad)) <= 5000) {
+      shapiro.test(edad)$p.value
+    } else {
+      NA_real_
+    },
+    .groups = "drop"
+  )
+```
+
+### 2.4 Aplicación de la prueba t
+
+Se utilizará la versión de Welch (`var.equal = FALSE`), que no requiere suponer que las varianzas de los dos grupos sean iguales.
+
+```{r}
+prueba_t <- t.test(
+  edad ~ recurrencia,
+  data = tiroides_limpia,
+  var.equal = FALSE,
+  conf.level = 0.95
+)
+
+prueba_t
+```
+
+## 3. Análisis de varianza (ANOVA) de una vía
+
+### 3.1 Planteamiento del problema
+
+El ANOVA de una vía permite comparar el promedio de una variable cuantitativa entre tres o más grupos. En este ejercicio se comparará la edad según las categorías de riesgo tiroideo: Bajo, Intermedio y Alto.
+
+**Hipótesis:**
+
+- **H₀:** Las medias de edad son iguales en todas las categorías de riesgo.
+- **H₁:** Al menos una media de edad es diferente.
+
+### 3.2 Resumen y visualización
+
+```{r}
+tiroides_limpia <- tiroides_limpia |>
+  mutate(riesgo = factor(riesgo))
+
+resumen_anova <- tiroides_limpia |>
+  group_by(riesgo) |>
+  summarise(
+    n = sum(!is.na(edad)),
+    media = mean(edad, na.rm = TRUE),
+    desviacion_estandar = sd(edad, na.rm = TRUE),
+    minimo = min(edad, na.rm = TRUE),
+    maximo = max(edad, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+resumen_anova
+```
+
+```{r}
+ggplot(tiroides_limpia, aes(x = riesgo, y = edad)) +
+  geom_boxplot() +
+  labs(
+    title = "edad según categoría de riesgo",
+    x = "riesgo",
+    y = "edad (años)"
+  ) +
+  theme_minimal()
+```
+
+### 3.3 Evaluación de supuestos
+
+Se revisa la normalidad de la edad dentro de cada categoría de riesgo.
+
+```{r}
+tiroides_limpia |>
+  group_by(riesgo) |>
+  summarise(
+    n = sum(!is.na(edad)),
+    p_shapiro = if (sum(!is.na(edad)) >= 3 &&
+                    sum(!is.na(edad)) <= 5000) {
+      shapiro.test(edad)$p.value
+    } else {
+      NA_real_
+    },
+    .groups = "drop"
+  )
+```
+
+La homogeneidad de varianzas se evalúa mediante la prueba de Levene.
+
+```{r}
+prueba_levene_anova <- leveneTest(edad ~ riesgo, data = tiroides_limpia)
+prueba_levene_anova
+```
+
+### 3.4 ANOVA clásico y alternativa de Welch
+
+Se presenta el ANOVA clásico como parte del procedimiento de la práctica. Si la prueba de Levene indica varianzas diferentes (p \< 0.05), se dará prioridad al ANOVA de Welch, que no exige igualdad de varianzas.
+
+```{r}
+modelo_anova <- aov(edad ~ riesgo, data = tiroides_limpia)
+summary(modelo_anova)
+```
+
+```{r}
+anova_welch <- oneway.test(
+  edad ~ riesgo,
+  data = tiroides_limpia,
+  var.equal = FALSE
+)
+anova_welch
+```
+
+```{r}
+p_levene <- prueba_levene_anova$`Pr(>F)`[1]
+
+if (p_levene < 0.05) {
+  cat("Interpretación de supuestos: Levene p =", signif(p_levene, 4),
+      ". Se evidencia falta de homogeneidad de varianzas; por ello, la conclusión principal se basa en el ANOVA de Welch.")
+} else {
+  cat("Interpretación de supuestos: Levene p =", signif(p_levene, 4),
+      ". No se evidencia una diferencia significativa entre las varianzas; se puede interpretar el ANOVA clásico, considerando también la evaluación de normalidad.")
+}
+```
+
+```{r}
+if (anova_welch$p.value < 0.05) {
+  cat("Resultado de Welch: p =", signif(anova_welch$p.value, 4),
+      ". Se rechaza H0; existe evidencia de que al menos una categoría de riesgo presenta una edad promedio diferente.")
+} else {
+  cat("Resultado de Welch: p =", signif(anova_welch$p.value, 4),
+      ". No se rechaza H0; no se encuentra evidencia suficiente de diferencias entre las edades promedio.")
+}
+```
+
+### 3.5 Comparaciones por pares
+
+Si el ANOVA de Welch resulta significativo, se realizan comparaciones por pares con pruebas t de Welch y ajuste de Holm para controlar el error por comparaciones múltiples.
+
+```{r}
+if (anova_welch$p.value < 0.05) {
+  pairwise.t.test(
+    x = tiroides_limpia$edad,
+    g = tiroides_limpia$riesgo,
+    pool.sd = FALSE,
+    p.adjust.method = "holm"
+  )
+} else {
+  cat("No se realizan comparaciones por pares porque el ANOVA de Welch no resultó estadísticamente significativo.")
+}
+```

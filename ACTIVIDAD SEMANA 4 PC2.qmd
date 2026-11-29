@@ -1,0 +1,104 @@
+---
+title: "ACTIVIDAD SEMANA 4"
+format: html
+editor: visual
+---
+
+## ACTIVIDAD SEMANA 4
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(gtsummary)
+```
+
+## **1. Introducción**
+
+En el presente análisis se utiliza la base de datos de pacientes con cáncer diferenciado de tiroides, con el propósito de realizar un resumen descriptivo de las principales variables clínicas y demográficas.
+
+## **2. Importación de datos**
+
+```{r}
+library(tidyverse)
+library(janitor)
+
+tiroides_limpia 
+```
+
+## 3. Exploración de la base
+
+```{r}
+dim(tiroides_limpia)
+names(tiroides_limpia)
+str(tiroides_limpia)
+summary(tiroides_limpia)
+```
+
+## **4. Resumen de variables cuantitativas**
+
+Para edad:
+
+```{r}
+tiroides_limpia %>%
+  summarise(
+    n = n(),
+    media = mean(edad, na.rm = TRUE),
+    desviacion = sd(edad, na.rm = TRUE),
+    mediana = median(edad, na.rm = TRUE),
+    minimo = min(edad, na.rm = TRUE),
+    maximo = max(edad, na.rm = TRUE)
+  )
+```
+
+## 5. Resumen de variables cualitativas
+
+Para género:
+
+```{r}
+table(tiroides_limpia$genero)
+```
+
+```{r}
+prop.table(table(tiroides_limpia$genero)) * 100
+```
+
+## 6. tabla_1
+
+```{r}
+# Tabla 1. Características descriptivas de los pacientes
+```
+
+```{r}
+tabla_1 <- tiroides_limpia %>%
+  select(
+    edad,
+    genero,
+    fumador,
+    funcion_tiroidea,
+    patologia,
+    focalidad,
+    riesgo,
+    respuesta,
+    recurrencia
+  ) %>%
+  tbl_summary(
+    statistic = list(
+      all_continuous() ~ "{mean} ± {sd}",
+      all_categorical() ~ "{n} ({p}%)"
+    ),
+    digits = all_continuous() ~ 2,
+    label = list(
+      edad ~ "Edad (años)",
+      genero ~ "Género",
+      fumador ~ "Fumador",
+      funcion_tiroidea ~ "Función tiroidea",
+      patologia ~ "Patología",
+      focalidad ~ "Focalidad",
+      riesgo ~ "Nivel de riesgo",
+      respuesta ~ "Respuesta al tratamiento",
+      recurrencia ~ "Recurrencia"
+    )
+  )
+
+tabla_1
+```

@@ -1,0 +1,224 @@
+---
+title: "Semana 10: Regresión logística y regresión de Poisson"
+subtitle: "Análisis de la base de datos de patología tiroidea"
+author: "Estudiante"
+format:
+
+  html:
+editor: visual
+---
+
+# 1. Introducción
+
+La regresión logística y la regresión de Poisson son modelos que permiten estudiar la relación entre una variable dependiente y una o más variables explicativas. La elección del modelo depende del tipo de resultado que se desea analizar.
+
+En esta actividad se utiliza la base de datos de patología tiroidea, que contiene 364 observaciones y 17 variables. Como la base no corresponde a diabetes, el análisis se adapta a las variables que realmente contiene.
+
+# 2. Objetivos
+
+- Aplicar regresión logística para evaluar factores asociados a la recurrencia.
+- Interpretar los coeficientes mediante odds ratio, intervalos de confianza y valores p.
+- Identificar cuándo corresponde utilizar una regresión de Poisson.
+- Reconocer las limitaciones de la base de datos para aplicar ambos modelos.
+
+# 3. Importación y exploración de la base de datos
+
+## 3.1. Cargar paquetes
+
+```{r}
+# Instalar una sola vez si aún no están instalados:
+# install.packages(c("tidyverse", "janitor", "broom"))
+
+library(tidyverse)
+library(janitor)
+library(broom)
+```
+
+## 3.2. Importar la base de datos
+
+Guarda el archivo `tiroides_limpia(1).csv` en la misma carpeta que este documento Quarto.
+
+```{r}
+tiroides_limpia <- read_csv("tiroides_limpia.csv") %>%
+  clean_names()
+
+# Dimensiones, nombres y estructura
+dim(tiroides_limpia)
+names(tiroides_limpia)
+glimpse(tiroides_limpia)
+summary(tiroides_limpia)
+```
+
+La base presenta 364 registros y 17 variables. Entre ellas se encuentran edad, género, función tiroidea, patología, focalidad, riesgo, clasificación TNM, etapa, respuesta y recurrencia.
+
+## 3.3. Revisar la variable recurrencia
+
+La variable `recurrencia` tiene dos categorías: "Sí" y "No". Por lo tanto, puede utilizarse como variable dependiente de una regresión logística.
+
+```{r}
+table(tiroides_limpia$recurrencia, useNA = "ifany")
+
+prop.table(table(tiroides_limpia$recurrencia)) * 100
+```
+
+En esta base se registran 108 casos con recurrencia y 256 sin recurrencia, de un total de 364 observaciones.
+
+# 4. Regresión logística
+
+## 4.1. ¿Qué es?
+
+La regresión logística es un método estadístico que se utiliza cuando la variable dependiente es categórica binaria, es decir, presenta dos posibles resultados.
+
+En este trabajo se utilizará:
+
+- **Variable dependiente:** recurrencia (Sí/No).
+- **Variables independientes:** edad, género, riesgo y focalidad.
+
+El objetivo es evaluar si estas variables se asocian con la probabilidad de presentar recurrencia.
+
+## 4.2. Preparación de los datos
+
+Para el modelo se seleccionan las variables indicadas y se eliminan los registros que tengan datos faltantes en ellas. La recurrencia se codifica como 1 cuando es "Sí" y 0 cuando es "No".
+
+```{r}
+datos_log <- tiroides_limpia %>%
+  select(recurrencia, edad, genero, riesgo, focalidad) %>%
+  drop_na() %>%
+  mutate(
+    recurrencia_bin = if_else(recurrencia == "Sí", 1, 0),
+    genero = factor(genero),
+    riesgo = factor(riesgo),
+    focalidad = factor(focalidad)
+  )
+
+# Verificar la codificación
+table(datos_log$recurrencia, datos_log$recurrencia_bin)
+```
+
+## 4.3. Ajustar el modelo logístico
+
+```{r}
+modelo_logistico <- glm(
+  recurrencia_bin ~ edad + genero + riesgo + focalidad,
+  data = datos_log,
+  family = binomial(link = "logit")
+)
+
+summary(modelo_logistico)
+```
+
+## 4.4. Obtener odds ratio e intervalos de confianza
+
+Los coeficientes del modelo logístico se encuentran expresados en log-odds. Para facilitar su interpretación se aplica la función exponencial y se obtienen los odds ratio (OR).
+
+```{r}
+resultados_logisticos <- tidy(
+  modelo_logistico,
+  exponentiate = TRUE,
+  conf.int = TRUE
+)
+
+resultados_logisticos
+```
+
+## 4.5. Interpretación de los resultados
+
+- **OR mayor que 1:** indica mayores odds de recurrencia en comparación con la categoría de referencia o por cada unidad de aumento de una variable numérica.
+- **OR menor que 1:** indica menores odds de recurrencia.
+- **OR igual a 1:** indica que no hay cambio en las odds.
+- **Valor p menor que 0.05:** indica evidencia estadística de asociación, considerando los supuestos del modelo.
+- **Intervalo de confianza que no incluye 1:** suele ser compatible con una asociación estadísticamente significativa al 5%.
+
+La interpretación de las variables categóricas se realiza comparando cada categoría con su categoría de referencia. La asociación estadística no demuestra por sí sola causalidad.
+
+## 4.6. Probabilidades estimadas
+
+```{r}
+datos_log <- datos_log %>%
+  mutate(
+    probabilidad_recurrencia = predict(
+      modelo_logistico,
+      newdata = datos_log,
+      type = "response"
+    )
+  )
+
+head(datos_log)
+```
+
+La columna `probabilidad_recurrencia` representa la probabilidad estimada de recurrencia para cada registro, de acuerdo con el modelo ajustado.
+
+# 5. Regresión de Poisson
+
+## 5.1. ¿Qué es?
+
+La regresión de Poisson se utiliza cuando la variable dependiente representa un **conteo de eventos**: por ejemplo, número de consultas, número de hospitalizaciones o número de episodios registrados durante un periodo.
+
+La variable dependiente debe ser un conteo no negativo (0, 1, 2, 3, etc.). No basta con que una variable sea numérica: debe representar la cantidad de veces que ocurre un evento.
+
+## 5.2. ¿Se puede aplicar a esta base de datos?
+
+Al revisar las 17 variables de la base de patología tiroidea, se observa que:
+
+- `edad` es una variable numérica continua, no un conteo de eventos.
+- `recurrencia` es una variable binaria (Sí/No), apropiada para regresión logística.
+- `riesgo`, `etapa`, `respuesta`, `t`, `n` y `m` son variables categóricas.
+- La base no contiene una variable que indique el número de eventos ocurridos por paciente o durante un periodo.
+
+Por esta razón, **no es correcto ajustar una regresión de Poisson con las variables actuales**. No se debe utilizar la edad ni convertir artificialmente las categorías en números para simular un conteo.
+
+## 5.3. Código general de Poisson para cuando se disponga de una variable de conteo
+
+El siguiente código es una plantilla de aprendizaje. No debe ejecutarse con la base actual hasta contar con una variable real de conteo. Se debe reemplazar `conteo_eventos` por el nombre verdadero de esa variable y verificar que sus valores sean enteros no negativos.
+
+```{r}
+# PLANTILLA: ejecutar solo si se incorpora una variable
+# real de conteo llamada, por ejemplo, "conteo_eventos".
+
+# modelo_poisson <- glm(
+#   conteo_eventos ~ edad + genero + riesgo,
+#   data = tiroides_limpia,
+#   family = poisson(link = "log")
+# )
+#
+# summary(modelo_poisson)
+#
+# broom::tidy(
+#   modelo_poisson,
+#   exponentiate = TRUE,
+#   conf.int = TRUE
+# )
+```
+
+## 5.4. Interpretación general del modelo de Poisson
+
+Cuando se cuenta con una variable de conteo adecuada:
+
+- **Razón mayor que 1:** indica un aumento multiplicativo del conteo esperado.
+- **Razón menor que 1:** indica una disminución multiplicativa del conteo esperado.
+- **Razón igual a 1:** indica que no hay cambio multiplicativo.
+- **Valor p menor que 0.05:** indica evidencia estadística de asociación, bajo los supuestos del modelo.
+
+Por ejemplo, una razón de 1.10 representa un conteo esperado 10% mayor por cada unidad adicional de la variable explicativa, manteniendo constantes las demás variables.
+
+# 6. Comparación de los modelos
+
+| Característica | Regresión logística | Regresión de Poisson |
+|------------------------|------------------------|------------------------|
+| Variable dependiente | Categórica binaria | Conteo |
+| Ejemplo | Recurrencia: Sí/No | Número de eventos por paciente |
+| Función de enlace | Logit | Log |
+| Medida interpretativa | Odds ratio (OR) | Razón de conteos esperados |
+| Aplicación en esta base | Sí, usando recurrencia | No, falta una variable de conteo |
+
+# 7. Conclusiones
+
+1.  La regresión logística es adecuada para analizar la recurrencia tiroidea porque esta variable presenta dos categorías: "Sí" y "No".
+
+2.  El modelo logístico permite estudiar la asociación de la recurrencia con variables como edad, género, riesgo y focalidad.
+
+3.  La regresión de Poisson se utiliza para analizar variables que representan conteos de eventos.
+
+4.  La base de datos actual no contiene una variable de conteo identificable, por lo que no es posible aplicar correctamente la regresión de Poisson sin incorporar información adicional.
+
+5.  La selección del modelo estadístico debe basarse en la naturaleza de la variable dependiente.

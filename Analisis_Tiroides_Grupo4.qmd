@@ -1,0 +1,500 @@
+------------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+# 1. Presentación de la base de datos
+
+La base de datos corresponde al archivo `tiroides.csv` y contiene información clínica y bioestadística de pacientes diagnosticados con cáncer diferenciado de tiroides.
+
+Inicialmente se cuenta con **383 observaciones y 17 variables**.
+
+```{r}
+#| label: carga-paquetes
+
+library(tidyverse)
+library(janitor)
+```
+
+# 2. Importación de la base de datos
+
+Primero importamos el archivo CSV y verificamos su estructura.
+
+```{r}
+#| label: importar-datos
+
+tiroides <- read_csv("tiroides limpia.csv")
+
+# Primeras observaciones
+head(tiroides)
+
+# Estructura de la base
+glimpse(tiroides)
+```
+
+## Dimensiones iniciales
+
+```{r}
+#| label: dimensiones-iniciales
+
+dim(tiroides)
+```
+
+La base inicial contiene 383 registros y 17 variables.
+
+# 3. Diagnóstico de la base de datos
+
+Antes de realizar el análisis estadístico, verificamos la calidad de los datos.
+
+## 3.1 Registros duplicados
+
+```{r}
+#| label: duplicados-iniciales
+
+sum(duplicated(tiroides))
+```
+
+Se identificaron **19 registros duplicados**.
+
+## 3.2 Nombres de las variables
+
+```{r}
+#| label: nombres-iniciales
+
+names(tiroides)
+```
+
+Se revisaron los nombres de las columnas para identificar espacios, mayúsculas, minúsculas y caracteres especiales.
+
+## 3.3 Estructura de las variables
+
+```{r}
+#| label: estructura-inicial
+
+str(tiroides)
+```
+
+Algunas variables cualitativas se encontraban almacenadas como texto, por lo que posteriormente fueron transformadas a variables categóricas.
+
+# 4. Limpieza y transformación de datos
+
+## 4.1 Estandarización de nombres
+
+Utilizamos `clean_names()` de la librería `janitor` para estandarizar los nombres de las columnas.
+
+```{r}
+#| label: estandarizar-nombres
+
+tiroides_limpia <- tiroides %>%
+  clean_names()
+
+names(tiroides_limpia)
+```
+
+Los nombres quedan en un formato uniforme, facilitando su utilización dentro del código.
+
+## 4.2 Eliminación de duplicados
+
+```{r}
+#| label: eliminar-duplicados
+
+tiroides_limpia <- tiroides_limpia %>%
+  distinct()
+
+dim(tiroides_limpia)
+```
+
+Después de eliminar los registros duplicados, la base queda con **364 observaciones únicas**.
+
+## 4.3 Conversión de variables categóricas
+
+```{r}
+#| label: convertir-factores
+
+tiroides_limpia <- tiroides_limpia %>%
+  mutate(
+    genero = as.factor(genero),
+    fumador = as.factor(fumador),
+    historia_fumador = as.factor(historia_fumador),
+    historia_radioterapia = as.factor(historia_radioterapia),
+    funcion_tiroidea = as.factor(funcion_tiroidea),
+    examen_fisico = as.factor(examen_fisico),
+    adenopatias = as.factor(adenopatias),
+    patologia = as.factor(patologia),
+    focalidad = as.factor(focalidad),
+    riesgo = as.factor(riesgo),
+    t = as.factor(t),
+    n = as.factor(n),
+    m = as.factor(m),
+    etapa = as.factor(etapa),
+    respuesta = as.factor(respuesta),
+    recurrencia = as.factor(recurrencia)
+  )
+
+glimpse(tiroides_limpia)
+```
+
+Las variables cualitativas quedan preparadas como factores para facilitar el análisis de sus categorías.
+
+# 5. Verificación de la base limpia
+
+## 5.1 Dimensiones finales
+
+```{r}
+#| label: dimensiones-finales
+
+dim(tiroides_limpia)
+```
+
+La base final contiene **364 observaciones y 17 variables**.
+
+## 5.2 Registros duplicados restantes
+
+```{r}
+#| label: duplicados-finales
+
+sum(duplicated(tiroides_limpia))
+```
+
+El resultado esperado es **0**, confirmando que no quedan registros completamente duplicados.
+
+## 5.3 Valores faltantes
+
+```{r}
+#| label: valores-faltantes
+
+colSums(is.na(tiroides_limpia))
+```
+
+Este procedimiento permite identificar si existen datos faltantes en las diferentes variables.
+
+# 6. Análisis descriptivo general
+
+## 6.1 Distribución por género
+
+```{r}
+#| label: genero-frecuencia
+
+tabla_genero <- table(tiroides_limpia$genero)
+tabla_genero
+```
+
+### Porcentajes
+
+```{r}
+#| label: genero-porcentaje
+
+round(prop.table(tabla_genero) * 100, 1)
+```
+
+En la base limpia se observa predominio del sexo femenino.
+
+## 6.2 Patología histológica
+
+```{r}
+#| label: patologia-frecuencia
+
+tabla_patologia <- table(tiroides_limpia$patologia)
+tabla_patologia
+```
+
+### Porcentajes
+
+```{r}
+#| label: patologia-porcentaje
+
+round(prop.table(tabla_patologia) * 100, 1)
+```
+
+El carcinoma papilar constituye la patología más frecuente.
+
+## 6.3 Nivel de riesgo
+
+```{r}
+#| label: riesgo-frecuencia
+
+tabla_riesgo <- table(tiroides_limpia$riesgo)
+tabla_riesgo
+```
+
+### Porcentajes
+
+```{r}
+#| label: riesgo-porcentaje
+
+round(prop.table(tabla_riesgo) * 100, 1)
+```
+
+La mayor proporción de pacientes corresponde al nivel de riesgo bajo.
+
+## 6.4 Recurrencia
+
+```{r}
+#| label: recurrencia-frecuencia
+
+tabla_recurrencia <- table(tiroides_limpia$recurrencia)
+tabla_recurrencia
+```
+
+### Porcentajes
+
+```{r}
+#| label: recurrencia-porcentaje
+
+round(prop.table(tabla_recurrencia) * 100, 1)
+```
+
+# 7. Análisis descriptivo de la edad
+
+## 7.1 Media
+
+```{r}
+#| label: edad-media
+
+mean(tiroides_limpia$edad, na.rm = TRUE)
+```
+
+La media de edad es de aproximadamente **41.25 años**.
+
+## 7.2 Desviación estándar
+
+```{r}
+#| label: edad-desviacion
+
+sd(tiroides_limpia$edad, na.rm = TRUE)
+```
+
+La desviación estándar es de aproximadamente **15.31 años**.
+
+## 7.3 Mediana
+
+```{r}
+#| label: edad-mediana
+
+median(tiroides_limpia$edad, na.rm = TRUE)
+```
+
+La mediana corresponde a **38 años**.
+
+## 7.4 Rango intercuartílico
+
+```{r}
+#| label: edad-iqr
+
+IQR(tiroides_limpia$edad, na.rm = TRUE)
+```
+
+El rango intercuartílico es de **22 años**.
+
+## 7.5 Resumen estadístico
+
+```{r}
+#| label: resumen-edad
+
+summary(tiroides_limpia$edad)
+```
+
+# 8. Cruce de variables: nivel de riesgo según género
+
+Primero construimos una tabla de contingencia entre género y nivel de riesgo.
+
+```{r}
+#| label: genero-riesgo
+
+tabla_genero_riesgo <- table(
+  tiroides_limpia$genero,
+  tiroides_limpia$riesgo
+)
+
+tabla_genero_riesgo
+```
+
+## Porcentajes dentro de cada género
+
+```{r}
+#| label: genero-riesgo-porcentajes
+
+round(
+  prop.table(tabla_genero_riesgo, margin = 1) * 100,
+  1
+)
+```
+
+Este cruce permite comparar cómo se distribuyen las categorías de riesgo dentro de cada grupo de género.
+
+# 9. Cruce de variables: nivel de riesgo y recurrencia
+
+```{r}
+#| label: riesgo-recurrencia
+
+tabla_riesgo_recurrencia <- table(
+  tiroides_limpia$riesgo,
+  tiroides_limpia$recurrencia
+)
+
+tabla_riesgo_recurrencia
+```
+
+## Porcentajes dentro de cada nivel de riesgo
+
+```{r}
+#| label: riesgo-recurrencia-porcentajes
+
+round(
+  prop.table(tabla_riesgo_recurrencia, margin = 1) * 100,
+  1
+)
+```
+
+Este análisis permite observar cómo se distribuye la recurrencia dentro de cada categoría de riesgo.
+
+# 10. Cruce de variables: recurrencia según grupos de edad
+
+Creamos tres grupos etarios:
+
+- Menores de 40 años
+- De 40 a 59 años
+- 60 años o más
+
+```{r}
+#| label: grupos-edad
+
+tiroides_limpia <- tiroides_limpia %>%
+  mutate(
+    grupo_edad = case_when(
+      edad < 40 ~ "<40 años",
+      edad >= 40 & edad <= 59 ~ "40-59 años",
+      edad >= 60 ~ "60+ años",
+      TRUE ~ NA_character_
+    )
+  )
+
+tiroides_limpia$grupo_edad <- factor(
+  tiroides_limpia$grupo_edad,
+  levels = c("<40 años", "40-59 años", "60+ años")
+)
+
+table(tiroides_limpia$grupo_edad)
+```
+
+## Cruce con recurrencia
+
+```{r}
+#| label: edad-recurrencia
+
+tabla_edad_recurrencia <- table(
+  tiroides_limpia$grupo_edad,
+  tiroides_limpia$recurrencia
+)
+
+tabla_edad_recurrencia
+```
+
+## Porcentajes dentro de cada grupo etario
+
+```{r}
+#| label: edad-recurrencia-porcentajes
+
+round(
+  prop.table(tabla_edad_recurrencia, margin = 1) * 100,
+  1
+)
+```
+
+Este cruce permite comparar la frecuencia de recurrencia entre los diferentes grupos de edad.
+
+# 11. Visualización de resultados
+
+## 11.1 Distribución del nivel de riesgo
+
+```{r}
+#| label: grafico-riesgo
+#| fig-width: 7
+#| fig-height: 5
+
+ggplot(tiroides_limpia, aes(x = riesgo)) +
+  geom_bar() +
+  labs(
+    title = "Distribución del nivel de riesgo",
+    x = "Nivel de riesgo",
+    y = "Número de pacientes"
+  ) +
+  theme_minimal()
+```
+
+## 11.2 Recurrencia según nivel de riesgo
+
+```{r}
+#| label: grafico-riesgo-recurrencia
+#| fig-width: 7
+#| fig-height: 5
+
+ggplot(tiroides_limpia, aes(x = riesgo, fill = recurrencia)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Recurrencia según nivel de riesgo",
+    x = "Nivel de riesgo",
+    y = "Proporción",
+    fill = "Recurrencia"
+  ) +
+  scale_y_continuous(labels = scales::percent) +
+  theme_minimal()
+```
+
+## 11.3 Recurrencia según grupo de edad
+
+```{r}
+#| label: grafico-edad-recurrencia
+#| fig-width: 7
+#| fig-height: 5
+
+ggplot(tiroides_limpia, aes(x = grupo_edad, fill = recurrencia)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Recurrencia según grupo de edad",
+    x = "Grupo de edad",
+    y = "Proporción",
+    fill = "Recurrencia"
+  ) +
+  scale_y_continuous(labels = scales::percent) +
+  theme_minimal()
+```
+
+# 12. Resumen de resultados
+
+Los principales resultados descriptivos obtenidos fueron:
+
+- La base inicial contenía **383 registros y 17 variables**.
+- Se identificaron y eliminaron **19 registros duplicados**.
+- La base final quedó conformada por **364 observaciones únicas**.
+- La edad presentó una media de **41.25 años**, una desviación estándar de **15.31 años**, una mediana de **38 años** y un IQR de **22 años**.
+- El sexo femenino representó el **80.5%** de la población.
+- El carcinoma papilar fue la patología más frecuente, con **74.5%**.
+- El nivel de riesgo bajo fue el más frecuente, con **63.2%**.
+- Se observaron diferencias en la distribución del riesgo según género.
+- La recurrencia presentó diferentes frecuencias según el nivel de riesgo.
+- El grupo de 60 años o más presentó una mayor frecuencia de recurrencia dentro de esta base.
+
+# 13. Exportación de la base limpia
+
+Finalmente, exportamos la base depurada para poder utilizarla posteriormente.
+
+```{r}
+#| label: exportar-base
+
+write_csv(
+  tiroides_limpia,
+  "tiroides_limpia.csv"
+)
+```
+
+La base limpia queda guardada como `tiroides_limpia.csv`.
+
+# 14. Conclusión
+
+El proceso realizado permitió pasar de una base de datos inicial a una base organizada y depurada.
+
+La limpieza de los registros duplicados, la estandarización de los nombres y la transformación de las variables facilitaron el análisis estadístico.
+
+A partir del análisis descriptivo y de los cruces realizados fue posible identificar patrones relacionados con el género, nivel de riesgo, edad y recurrencia.
+
+Estos resultados corresponden a un análisis descriptivo de la base estudiada y pueden servir como punto de partida para análisis estadísticos posteriores.

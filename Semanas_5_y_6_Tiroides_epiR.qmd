@@ -1,0 +1,317 @@
+---
+title: "Semana 5 y Semana 6"
+format: html
+---
+
+# Semana 5. Estadística descriptiva y visualización
+
+## 1. Instalacion de paquetes
+
+```{r}
+# install.packages("tidyverse")
+# install.packages("janitor")
+# install.packages("scales")
+```
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(scales)
+```
+
+## 2. Importación de la base limpia
+
+```{r}
+archivo_tiroides <- "tiroides_limpia.csv"
+
+if (!file.exists(archivo_tiroides)) 
+
+tiroides <- read_csv(archivo_tiroides, show_col_types = FALSE) |>
+  clean_names()
+
+dim(tiroides_limpia)
+glimpse(tiroides_limpia)
+```
+
+```{r}
+# Verificar duplicados y valores faltantes
+sum(duplicated(tiroides_limpia))
+colSums(is.na(tiroides_limpia))
+```
+
+## 3. Preparación de variables
+
+Se convierte a factor las variables categóricas cuando estén presentes.
+
+```{r}
+variables_categoricas <- c(
+  "genero", "fumador", "historia_fumador", "historia_radioterapia",
+  "funcion_tiroidea", "examen_fisico", "adenopatias", "patologia",
+  "focalidad", "riesgo", "t", "n", "m", "etapa", "respuesta", "recurrencia"
+)
+
+variables_presentes <- intersect(variables_categoricas, names(tiroides_limpia))
+
+tiroides <- tiroides_limpia |>
+  mutate(across(all_of(variables_presentes), as.factor))
+
+# Confirmación de dimensiones después de preparar las variables
+dim(tiroides)
+```
+
+## 4. Estadística descriptiva de la edad
+
+La edad es una variable cuantitativa. Se calculan el número de datos válidos, la media, la mediana, la desviación estándar, el mínimo, el máximo y el rango intercuartílico.
+
+```{r}
+if ("edad" %in% names(tiroides)) {
+  resumen_edad <- tiroides |>
+    summarise(
+      n = sum(!is.na(edad)),
+      media = mean(edad, na.rm = TRUE),
+      mediana = median(edad, na.rm = TRUE),
+      desviacion_estandar = sd(edad, na.rm = TRUE),
+      minimo = min(edad, na.rm = TRUE),
+      maximo = max(edad, na.rm = TRUE),
+      rango_intercuartilico = IQR(edad, na.rm = TRUE)
+    )
+
+  resumen_edad
+} else {
+  cat("No se encontró una columna llamada 'edad'. Revisa names(tiroides) y adapta el nombre de la variable.")
+}
+```
+
+## 5. Tablas de frecuencia y porcentajes
+
+Se muestran tablas de frecuencia absoluta y porcentaje para variables categóricas clave. Las funciones `count()` y `mutate()` permiten calcular la cantidad de registros por categoría y su porcentaje sobre el total válido de esa variable.
+
+```{r}
+tabla_frecuencia <- function(datos, variable) {
+  if (!variable %in% names(datos)) {
+    return(tibble(aviso = paste("No se encontró la variable:", variable)))
+  }
+
+  datos |>
+    filter(!is.na(.data[[variable]])) |>
+    count(categoria = .data[[variable]], name = "frecuencia") |>
+    mutate(porcentaje = round(100 * frecuencia / sum(frecuencia), 2)) |>
+    arrange(desc(frecuencia))
+}
+
+tabla_frecuencia(tiroides, "genero")
+tabla_frecuencia(tiroides, "patologia")
+tabla_frecuencia(tiroides, "riesgo")
+tabla_frecuencia(tiroides, "recurrencia")
+```
+
+## 6. Visualizaciones
+
+### 6.1 Distribución del nivel de riesgo
+
+```{r}
+if ("riesgo" %in% names(tiroides)) {
+  ggplot(tiroides, aes(x = riesgo, fill = riesgo)) +
+    geom_bar(color = "white", width = 0.75) +
+    geom_text(stat = "count", aes(label = after_stat(count)),
+              vjust = -0.35, size = 3.8) +
+    scale_fill_brewer(palette = "Set2") +
+    labs(
+      title = "Distribución de pacientes según nivel de riesgo",
+      subtitle = "Frecuencia absoluta en la base limpia",
+      x = "Nivel de riesgo",
+      y = "Número de pacientes",
+      fill = "Nivel de riesgo"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(legend.position = "none",
+          plot.title = element_text(face = "bold"))
+}
+```
+
+### 6.2 Recurrencia según nivel de riesgo
+
+```{r}
+if (all(c("riesgo", "recurrencia") %in% names(tiroides))) {
+  ggplot(tiroides, aes(x = riesgo, fill = recurrencia)) +
+    geom_bar(position = "fill", color = "white") +
+    scale_fill_manual(values = c("#65A6A1", "#E9A66A")) +
+    scale_y_continuous(labels = percent_format(accuracy = 1)) +
+    labs(
+      title = "Recurrencia según nivel de riesgo",
+      subtitle = "Porcentaje dentro de cada nivel de riesgo",
+      x = "Nivel de riesgo",
+      y = "Proporción de pacientes",
+      fill = "Recurrencia"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(plot.title = element_text(face = "bold"))
+}
+```
+
+### 6.3 Recurrencia según grupo de edad
+
+```{r}
+if (all(c("edad", "recurrencia") %in% names(tiroides))) {
+  tiroides <- tiroides |>
+    mutate(
+      grupo_edad = case_when(
+        edad < 40 ~ "Menores de 40",
+        edad >= 40 & edad <= 59 ~ "40 a 59",
+        edad >= 60 ~ "60 o más",
+        TRUE ~ NA_character_
+      ),
+      grupo_edad = factor(
+        grupo_edad,
+        levels = c("Menores de 40", "40 a 59", "60 o más")
+      )
+    )
+
+  ggplot(tiroides, aes(x = grupo_edad, fill = recurrencia)) +
+    geom_bar(position = "fill", color = "white") +
+    scale_fill_manual(values = c("#7AA6D8", "#D98282")) +
+    scale_y_continuous(labels = percent_format(accuracy = 1)) +
+    labs(
+      title = "Recurrencia según grupo de edad",
+      subtitle = "Porcentaje dentro de cada grupo etario",
+      x = "Grupo de edad (años)",
+      y = "Proporción de pacientes",
+      fill = "Recurrencia"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(plot.title = element_text(face = "bold"))
+}
+```
+
+### 6.4 Distribución de la patología
+
+```{r}
+if ("patologia" %in% names(tiroides)) {
+  ggplot(tiroides, aes(x = fct_infreq(patologia), fill = patologia)) +
+    geom_bar(color = "white") +
+    coord_flip() +
+    scale_fill_brewer(palette = "Pastel1") +
+    labs(
+      title = "Frecuencia de los tipos de patología tiroidea",
+      x = "Patología",
+      y = "Número de pacientes",
+      fill = "Patología"
+    ) +
+    theme_minimal(base_size = 12) +
+    theme(legend.position = "none",
+          plot.title = element_text(face = "bold"))
+}
+```
+
+# Semana 6. Tamaño de muestra y potencia estadística con `epiR`
+
+## 1. Instalación y carga del paquete
+
+```{r}
+# install.packages("epiR")
+
+library(epiR)
+```
+
+## 2. Caso 1: tamaño de muestra para estimar una prevalencia
+
+### Planteamiento
+
+Un trabajo académico necesita estimar la frecuencia de hipotiroidismo en una población atendida en un hospital peruano. Como referencia local, una tesis de la Universidad Científica del Perú reportó que el **11,97%** de 2.882 pacientes evaluados mediante perfil tiroideo durante 2023 tuvo hipotiroidismo. La cifra se encuentra en el resumen de resultados del repositorio institucional.
+
+Referencia: [Ruiz Vela AJ. *Prevalencia de hipotiroidismo evaluada mediante perfil tiroideo en pacientes atendidos en el Hospital III Iquitos EsSalud durante el año 2023*. Universidad Científica del Perú, 2025.](http://hdl.handle.net/20.500.14503/3456)Disponible en: <http://hdl.handle.net/20.500.14503/3456>.
+
+Para el cálculo se utiliza la prevalencia como proporción (`0.1197`) y se mantiene un error relativo del 20%, confianza del 95% y sensibilidad/especificidad de 1.
+
+```{r}
+resultado_prevalencia <- epi.sssimpleestb(
+  N = NA,
+  Py = 0.1197,
+  epsilon = 0.20,
+  error = "relative",
+  se = 1,
+  sp = 1,
+  nfractional = FALSE,
+  conf.level = 0.95
+)
+
+resultado_prevalencia
+```
+
+## 3. Caso 2: tamaño de muestra para un estudio de casos y controles
+
+Un estudio peruano publicado en 2024 describió a 150 pacientes con cáncer diferenciado de tiroides atendidos en un hospital de Cusco; reportó 86,7% de mujeres y 94,6% de tipo histológico papilar. El artículo es útil como contexto clínico nacional, pero no aporta en su resumen los dos parámetros necesarios para reproducir un cálculo de casos y controles con una exposición concreta (OR y prevalencia de exposición entre controles). Por ello, a continuación se conserva el **ejemplo numérico de la práctica** (`OR = 1.85` y `p0 = 0.224`), sin atribuir esos valores al estudio peruano.
+
+Referencia: Morales-Concha L, et al. *Características y supervivencia de adultos con cáncer diferenciado de tiroides en un hospital de Perú*. Revista Peruana de Medicina Experimental y Salud Pública. 2024;41(3):287-293. DOI: <https://doi.org/10.17843/rpmesp.2024.413.13378>. Texto completo: <https://www.scielo.org.pe/scielo.php?pid=S1726-46342024000300287&script=sci_arttext>.
+
+```{r}
+resultado_casos_controles <- epi.sscc(
+  OR = 1.85,
+  p1 = NA,
+  p0 = 0.224,
+  n = NA,
+  power = 0.80,
+  r = 1,
+  phi.coef = 0,
+  design = 1,
+  sided.test = 2,
+  conf.level = 0.95,
+  method = "unmatched",
+  nfractional = FALSE,
+  fleiss = FALSE
+)
+
+resultado_casos_controles
+```
+
+## 4. Caso 3: tamaño de muestra para comparar tasas en una cohorte
+
+### Planteamiento
+
+En un estudio de cohorte se compara la incidencia de un desenlace entre personas expuestas y no expuestas. Se utiliza el ejemplo numérico proporcionado en la práctica: tasas de incidencia `58/317` y `60/621`, seguimiento de cuatro años, potencia del 80% y asignación 1:1.
+
+```{r}
+resultado_cohorte <- epi.sscohortt(
+  irexp1 = 58/317,
+  irexp0 = 60/621,
+  FT = 4,
+  n = NA,
+  power = 0.80,
+  r = 1,
+  design = 1,
+  sided.test = 2,
+  nfractional = FALSE,
+  conf.level = 0.95
+)
+
+resultado_cohorte
+```
+
+## 5. Caso 4: potencia estadística para una cohorte con tamaño fijo
+
+### Planteamiento
+
+Si ya se dispone de 300 participantes en total y se desea evaluar la potencia que tendría el estudio con las mismas tasas y el mismo tiempo de seguimiento del caso anterior, se deja `power = NA` para que `epiR` la estime.
+
+```{r}
+resultado_potencia <- epi.sscohortt(
+  irexp1 = 58/317,
+  irexp0 = 60/621,
+  FT = 4,
+  n = 300,
+  power = NA,
+  r = 1,
+  design = 1,
+  sided.test = 2,
+  nfractional = FALSE,
+  conf.level = 0.95
+)
+
+resultado_potencia
+```
+
+# Referencias
+
+1.  Ruiz Vela AJ. *Prevalencia de hipotiroidismo evaluada mediante perfil tiroideo en pacientes atendidos en el Hospital III Iquitos EsSalud durante el año 2023*. Universidad Científica del Perú; 2025. Disponible en: <http://hdl.handle.net/20.500.14503/3456>.
+2.  Morales-Concha L, Huamani-Linares I, Saihua-Palomino K, Luque Florez E, Chávez Echevarría A, Tupayachi Palomino RJ, et al. Características y supervivencia de adultos con cáncer diferenciado de tiroides en un hospital de Perú. *Rev Peru Med Exp Salud Publica*. 2024;41(3):287-293. doi: <https://doi.org/10.17843/rpmesp.2024.413.13378>.
+3.  Marini TJ, Weiss SL, Gupta A, Zhao YT, Baran TM, Garra B, et al. Testing telediagnostic thyroid ultrasound in Peru: a new horizon in expanding access to imaging in rural and underserved areas. *J Endocrinol Invest*. 2021;44:2699-2708. doi: <https://doi.org/10.1007/s40618-021-01584-7>.
